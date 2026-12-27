@@ -1,0 +1,22 @@
+.docker-service {
+  margin-bottom: 1.5rem;
+}
+
+.docker-service summary {
+  cursor: pointer;
+  margin-bottom: 0.5rem;
+}
+
+.docker-service summary > * {
+  margin-right: 0.75rem;
+}
+
+.docker-service pre {
+  max-height: 32rem;
+  overflow: auto;
+}
+
+.docker-service-failed {
+  color: var(--error-color);
+  font-weight: 600;
+}

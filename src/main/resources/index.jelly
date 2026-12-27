@@ -1,0 +1,2 @@
+<?jelly escape-by-default='true'?>
+<div>Starts a service with Docker Compose for the tests in a block, and removes it afterwards.</div>

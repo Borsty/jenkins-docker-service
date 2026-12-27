@@ -1,0 +1,36 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout" xmlns:st="jelly:stapler">
+  <l:layout title="Services – ${it.run.fullDisplayName}">
+    <st:include page="sidepanel.jelly" it="${it.run}" optional="true"/>
+    <l:main-panel>
+      <link rel="stylesheet" href="${resURL}/plugin/docker-service/docker-service.css" type="text/css"/>
+      <l:app-bar title="Services"/>
+      <j:forEach var="s" items="${it.services}" varStatus="run">
+        <p class="jenkins-description">
+          <j:if test="${s.ready}">Ready after ${s.startDuration}, downloads included</j:if>
+          <j:if test="${!s.ready}">Not ready, the block did not run</j:if>
+        </p>
+        <j:forEach var="c" items="${s.containers}" varStatus="container">
+          <j:set var="start" value="${s.startLog(c, it.run)}"/>
+          <j:set var="block" value="${s.blockLog(c, it.run)}"/>
+          <details class="docker-service" open="${s.isImportant(c) ? 'open' : null}">
+            <summary>
+              <strong>${c.name}</strong>
+              <code title="${c.image}">${c.shortImage}</code>
+              <span class="${c.failed ? 'docker-service-failed' : 'jenkins-description'}">${c.state}</span>
+            </summary>
+            <j:if test="${s.ready}">
+              <j:if test="${start != ''}">
+                <details class="docker-service-start"><summary>Log of the start</summary><pre>${start}</pre></details>
+              </j:if>
+              <j:if test="${block != ''}"><pre>${block}</pre></j:if>
+              <j:if test="${block == ''}"><p class="jenkins-description">Nothing logged during the block</p></j:if>
+            </j:if>
+            <j:if test="${!s.ready}"><pre>${start}</pre></j:if>
+            <a href="log?run=${run.index}&amp;container=${container.index}">Whole log</a>
+          </details>
+        </j:forEach>
+      </j:forEach>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

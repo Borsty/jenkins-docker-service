@@ -1,0 +1,11 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core">
+  <t:summary xmlns:t="/lib/hudson" icon="symbol-docker-service-containers plugin-docker-service">
+    <a href="docker-services">Services</a>
+    <j:forEach var="s" items="${it.services}">
+      <j:forEach var="c" items="${s.containers}">
+        <div>${c.name}: <code title="${c.image}">${c.shortImage}</code><j:if test="${c.failed}">, ${c.state}</j:if></div>
+      </j:forEach>
+    </j:forEach>
+  </t:summary>
+</j:jelly>
