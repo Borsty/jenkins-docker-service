@@ -5,7 +5,7 @@ afterwards:
 
 ```groovy
 withService(compose: 'docker-compose.test.yml', port: 8080, health: '/actuator/health') {
-  sh 'curl --fail "$SERVICE_URL/orders"'
+  sh 'curl --fail "$SERVICE_URL/orders"' // withService sets SERVICE_URL, such as http://127.0.0.1:32768
 }
 ```
 
@@ -58,7 +58,7 @@ pipeline {
       agent any // can be another node, it pulls the image
       steps {
         withService(compose: 'docker-compose.test.yml', port: 8080, health: '/actuator/health', env: [IMAGE: env.IMAGE]) {
-          sh './api-tests.sh "$SERVICE_URL"'
+          sh './api-tests.sh "$SERVICE_URL"' // set by withService
         }
       }
     }
@@ -76,7 +76,7 @@ pipeline {
 | `env` | Variables for the Compose file. With `image`, those of the container |
 | `timeout` | Seconds until everything has to be ready, without the time for downloads. Default: 120 |
 
-In the block, there are these variables:
+In the block, the step sets these variables, the first two only with `port`:
 
 | Variable | |
 |---|---|
