@@ -2,6 +2,7 @@ package io.jenkins.plugins.dockerservice;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.cloudbees.plugins.credentials.CredentialsScope;
@@ -13,8 +14,10 @@ import java.nio.file.Path;
 import org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
 import org.jenkinsci.plugins.workflow.cps.SnippetizerTester;
+import org.jenkinsci.plugins.workflow.graph.FlowNode;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.jenkinsci.plugins.workflow.job.WorkflowRun;
+import org.jenkinsci.plugins.workflow.support.actions.PauseAction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,6 +116,9 @@ class WithServiceStepTest {
         j.assertLogContains("starting with hunter22", b);
         j.assertLogNotContains("never", b);
         assertEquals(1, docker.count(" down "));
+        // the Pipeline Graph View leaves out an AbortException of a step with a block
+        assertInstanceOf(ServiceNotStartedException.class, b.getExecution().getCauseOfFailure());
+        j.assertLogNotContains("\tat ", b);
         assertFalse(b.getAction(ServiceAction.class).getServices().get(0).isReady());
         assertTrue(j.createWebClient()
                 .getPage(b, "docker-services")
@@ -137,8 +143,11 @@ class WithServiceStepTest {
         WorkflowRun waiting =
                 job(STEP + " { echo 'ready now' }").scheduleBuild2(0).waitForStart();
         j.waitForMessage("Container app Started", waiting);
+        FlowNode step = waiting.getExecution().getCurrentHeads().get(0);
+        assertTrue(PauseAction.isPaused(step));
         docker.status = 200;
         j.assertLogContains("ready now", j.assertBuildStatusSuccess(j.waitForCompletion(waiting)));
+        assertFalse(PauseAction.isPaused(waiting.getExecution().getNode(step.getId())));
     }
 
     @Test
@@ -200,6 +209,28 @@ class WithServiceStepTest {
                 docker.count("{\"services\":{\"app\":{\"image\":\"shop:1\",\"environment\":[\"GREETING\"],"
                         + "\"ports\":[\"127.0.0.1::8080\"]}}}"));
         j.assertLogContains("app has no health check", b);
+    }
+
+    @Test
+    void theBlockMayDeleteTheWorkspace() throws Exception {
+        WorkflowRun b = run(Result.SUCCESS, STEP + " { deleteDir() }");
+        j.assertLogNotContains("Could not remove", b);
+        String down = docker.calls().stream()
+                .filter(call -> call.contains(" down "))
+                .findFirst()
+                .orElseThrow();
+        assertFalse(down.contains("--file"), down);
+    }
+
+    @Test
+    void firstStepOnANewNode() throws Exception {
+        WorkflowJob job = j.createProject(WorkflowJob.class);
+        job.setDefinition(new CpsFlowDefinition(
+                "node { withEnv(['PATH+FAKE=" + docker.directory()
+                        + "']) { withService(image: 'shop:1', port: 8080, health: '/health') { echo 'ok' } } }",
+                true));
+        j.assertLogContains("ok", j.buildAndAssertSuccess(job));
+        assertEquals(1, docker.count(" down "));
     }
 
     @Test

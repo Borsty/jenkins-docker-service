@@ -76,6 +76,7 @@ class ComposeProject {
     static ComposeProject open(WithServiceStep step, String name, StepContext context)
             throws IOException, InterruptedException {
         ComposeProject project = new ComposeProject(step, name, context);
+        project.workspace.mkdirs(); // nothing creates it before the first step that needs it
         project.generated().write(project.additions().toString(), "UTF-8");
         return project;
     }
@@ -231,10 +232,11 @@ class ComposeProject {
         files.deleteRecursive();
     }
 
-    private List<String> compose(String... arguments) {
+    /** If the block has deleted the Compose file, Docker still knows the containers by the name of the project. */
+    private List<String> compose(String... arguments) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of("docker", "compose", "--project-name", name));
-        for (String file : composeFiles()) {
-            command.addAll(List.of("--file", file));
+        if (step.getCompose() == null || workspace.child(step.getCompose()).exists()) {
+            composeFiles().forEach(file -> command.addAll(List.of("--file", file)));
         }
         return join(command, arguments);
     }

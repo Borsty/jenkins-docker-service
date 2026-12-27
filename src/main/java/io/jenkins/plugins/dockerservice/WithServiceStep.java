@@ -1,6 +1,5 @@
 package io.jenkins.plugins.dockerservice;
 
-import hudson.AbortException;
 import hudson.EnvVars;
 import hudson.Extension;
 import hudson.FilePath;
@@ -116,17 +115,17 @@ public class WithServiceStep extends Step implements Serializable {
         }
     }
 
-    private void validate() throws AbortException {
+    private void validate() throws ServiceNotStartedException {
         if ((compose == null) == (image == null)) {
-            throw new AbortException("withService needs either compose or image");
+            throw new ServiceNotStartedException("withService needs either compose or image");
         }
         if (health != null && port == null) {
-            throw new AbortException("withService needs the port for health: " + health);
+            throw new ServiceNotStartedException("withService needs the port for health: " + health);
         }
     }
 
     @Override
-    public StepExecution start(StepContext context) throws AbortException {
+    public StepExecution start(StepContext context) throws ServiceNotStartedException {
         validate();
         return new WithServiceExecution(this, context);
     }

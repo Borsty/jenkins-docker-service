@@ -19,10 +19,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.jenkinsci.plugins.workflow.graph.FlowNode;
 import org.jenkinsci.plugins.workflow.steps.BodyExecutionCallback;
 import org.jenkinsci.plugins.workflow.steps.EnvironmentExpander;
 import org.jenkinsci.plugins.workflow.steps.StepContext;
 import org.jenkinsci.plugins.workflow.steps.StepExecution;
+import org.jenkinsci.plugins.workflow.support.actions.PauseAction;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 
@@ -127,6 +129,7 @@ public class WithServiceExecution extends StepExecution {
                 started = System.currentTimeMillis();
                 getContext().saveState();
             }
+            showAsWaiting();
             ComposeProject compose = ComposeProject.open(step, project, getContext());
             failIfStopped();
             compose.up();
@@ -138,6 +141,7 @@ public class WithServiceExecution extends StepExecution {
                 variables.put("SERVICE_URL", "http://127.0.0.1:" + service.port());
             }
             failIfStopped();
+            endWaiting();
             phase = Phase.BLOCK;
             getContext()
                     .newBodyInvoker()
@@ -150,9 +154,33 @@ public class WithServiceExecution extends StepExecution {
                 LOGGER.log(Level.FINE, "Starts again with Jenkins", e);
                 return;
             }
-            failure = stopCause == null ? e : stopCause;
+            failure = stopCause == null ? visible(e) : stopCause;
             phase = Phase.REMOVING;
+            endWaiting();
             removeServices();
+        }
+    }
+
+    private static Throwable visible(Exception e) {
+        return e instanceof AbortException ? new ServiceNotStartedException(e.getMessage()) : e;
+    }
+
+    /** The Pipeline Graph View shows a step with a block only while it waits. */
+    private void showAsWaiting() throws IOException, InterruptedException {
+        FlowNode node = getContext().get(FlowNode.class);
+        PauseAction current = PauseAction.getCurrentPause(node);
+        if (current == null) { // otherwise from before a restart
+            node.addAction(new PauseAction("Service"));
+        }
+    }
+
+    private void endWaiting() {
+        try {
+            PauseAction.endCurrentPause(getContext().get(FlowNode.class));
+        } catch (IOException e) {
+            LOGGER.log(Level.FINE, "Cannot end the pause of " + project, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
