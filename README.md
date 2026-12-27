@@ -3,11 +3,23 @@
 Starts your service and what it needs with Docker Compose, runs the tests of a block against it, and removes everything
 afterwards:
 
+```yaml
+# docker-compose.test.yml
+services:
+  app:                    # the service under test, listens on port 8080 in its container
+    image: shop/checkout:1.8.0
+  redis:                  # what it needs
+    image: redis:8-alpine
+```
+
 ```groovy
-withService(compose: 'docker-compose.test.yml', port: 8080, health: '/actuator/health') {
-  sh 'curl --fail "$SERVICE_URL/orders"' // withService sets SERVICE_URL, such as http://127.0.0.1:32768
+withService(compose: 'docker-compose.test.yml', service: 'app', port: 8080, health: '/actuator/health') {
+  sh 'curl --fail "$SERVICE_URL/orders"'
 }
 ```
+
+`service` and `port` say which container the tests call. The step makes this port reachable on a free port of the node
+and sets `SERVICE_URL` to it, such as `http://127.0.0.1:32768`.
 
 - **Waits until the service is ready**, not for a fixed time. If it ends while starting, the build fails at once.
 - **Shows why:** the logs of all containers are on a page of the build. If something fails, the last lines are in the
@@ -57,7 +69,8 @@ pipeline {
     stage('API tests') {
       agent any // can be another node, it pulls the image
       steps {
-        withService(compose: 'docker-compose.test.yml', port: 8080, health: '/actuator/health', env: [IMAGE: env.IMAGE]) {
+        withService(compose: 'docker-compose.test.yml', service: 'app', port: 8080, health: '/actuator/health',
+                    env: [IMAGE: env.IMAGE]) {
           sh './api-tests.sh "$SERVICE_URL"' // set by withService
         }
       }
@@ -70,8 +83,8 @@ pipeline {
 |---|---|
 | `compose` | Path of the Compose file in the workspace |
 | `image` | Instead of `compose`, if the service needs nothing else |
-| `service` | Name of the service under test in the Compose file. Default: `app` |
-| `port` | Port of the service in its container |
+| `service` | Name of the service under test, as under `services` in the Compose file. Default: `app` |
+| `port` | Port on which this service listens in its container. Needs no `ports` in the Compose file |
 | `health` | Path that answers with a status below 400 as soon as the service is ready |
 | `env` | Variables for the Compose file. With `image`, those of the container |
 | `timeout` | Seconds until everything has to be ready, without the time for downloads. Default: 120 |
@@ -101,7 +114,7 @@ variables and pulls the images of this registry with it. The node does not stay 
 ```groovy
 withCredentials([usernamePassword(credentialsId: 'registry', usernameVariable: 'REGISTRY_USERNAME', passwordVariable: 'REGISTRY_PASSWORD')]) {
   withEnv(['REGISTRY_HOST=registry.example.com']) {
-    withService(compose: 'docker-compose.test.yml', port: 8080) { … }
+    withService(compose: 'docker-compose.test.yml', service: 'app', port: 8080) { … }
   }
 }
 ```
@@ -116,7 +129,7 @@ Optional, this plugin needs none of them:
 
 ```groovy
 registryLogin {
-  withService(compose: 'docker-compose.test.yml', port: 8080, env: [IMAGE: env.IMAGE]) {
+  withService(compose: 'docker-compose.test.yml', service: 'app', port: 8080, env: [IMAGE: env.IMAGE]) {
     apidogRun suite: '981', project: '373200', environment: '521846', envVars: [baseUrl: env.SERVICE_URL]
   }
 }
