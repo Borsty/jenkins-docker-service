@@ -38,26 +38,27 @@ services:
   localstack:
     image: localstack/localstack:3
   payment:
-    image: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/test/payment-dummy:1
+    image: registry.example.com/test/payment-dummy:1
 ```
 
 ```groovy
 pipeline {
   agent none
+  environment {
+    IMAGE = "registry.example.com/shop/checkout:${env.BUILD_NUMBER}"
+  }
   stages {
     stage('Image') {
       agent any
       steps {
-        script { env.IMAGE = dockerBuild('shop/checkout').ref } // Docker Build Plugin
+        sh 'docker build --tag "$IMAGE" . && docker push "$IMAGE"'
       }
     }
     stage('API tests') {
       agent any // can be another node, it pulls the image
       steps {
-        registryLogin {
-          withService(compose: 'docker-compose.test.yml', port: 8080, health: '/actuator/health', env: [IMAGE: env.IMAGE]) {
-            apidogRun suite: '981', project: '373200', environment: '521846', envVars: [baseUrl: env.SERVICE_URL]
-          }
+        withService(compose: 'docker-compose.test.yml', port: 8080, health: '/actuator/health', env: [IMAGE: env.IMAGE]) {
+          sh './api-tests.sh "$SERVICE_URL"'
         }
       }
     }
@@ -94,9 +95,32 @@ The step returns the value of its block.
 
 ## Private images
 
-Inside of `registryLogin` from the [Docker Build Plugin](https://github.com/Borsty/jenkins-docker-build), images of that
-registry are pulled with its login. The node does not stay logged in. Other tools can do the same with the variables
-`REGISTRY_HOST`, `REGISTRY_USERNAME` and `REGISTRY_PASSWORD`. If the node is logged in anyway, nothing of this is needed.
+If the node is logged in to the registry, nothing else is needed. Otherwise, the step takes the login from three
+variables and pulls the images of this registry with it. The node does not stay logged in:
+
+```groovy
+withCredentials([usernamePassword(credentialsId: 'registry', usernameVariable: 'REGISTRY_USERNAME', passwordVariable: 'REGISTRY_PASSWORD')]) {
+  withEnv(['REGISTRY_HOST=registry.example.com']) {
+    withService(compose: 'docker-compose.test.yml', port: 8080) { … }
+  }
+}
+```
+
+## Works well with
+
+Optional, this plugin needs none of them:
+
+- [Docker Build](https://github.com/Borsty/jenkins-docker-build) builds and pushes the image. Its `registryLogin` sets the three variables, also for
+  Amazon ECR.
+- [Apidog](https://github.com/Borsty/jenkins-apidog) runs API tests against the service.
+
+```groovy
+registryLogin {
+  withService(compose: 'docker-compose.test.yml', port: 8080, env: [IMAGE: env.IMAGE]) {
+    apidogRun suite: '981', project: '373200', environment: '521846', envVars: [baseUrl: env.SERVICE_URL]
+  }
+}
+```
 
 ## Good to know
 

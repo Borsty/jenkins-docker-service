@@ -153,8 +153,8 @@ class ComposeProject {
     }
 
     /**
-     * Uses the login of {@code registryLogin} from the Docker Build Plugin, or of anything else that sets these
-     * variables. It is in a configuration of its own, so that the node does not stay logged in.
+     * Uses the login from the environment, no matter what sets these variables. It is in a configuration of its own, so
+     * that the node does not stay logged in.
      */
     private void pullWithLogin() throws IOException, InterruptedException {
         String host = environment.get("REGISTRY_HOST");
